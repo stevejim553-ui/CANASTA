@@ -1,0 +1,6 @@
+{
+  "name": "Canasta",
+  "description": "Aplicación de lista de compras con categorías, dictado por voz, papelera de 30 días y respaldo local o en Google Drive.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
