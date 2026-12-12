@@ -247,11 +247,30 @@ fun CanastaApp(factory: CanastaViewModelFactory) {
                     update = update,
                     onDownload = { url ->
                         viewModel.dismissUpdateAvailableDialog()
+                        val trimmedUrl = url.trim()
+                        val resolvedUrl = if (
+                            trimmedUrl.startsWith("http://", ignoreCase = true) ||
+                            trimmedUrl.startsWith("https://", ignoreCase = true)
+                        ) {
+                            trimmedUrl
+                        } else {
+                            "https://github.com/stevejim553-ui/canasta/raw/main/${trimmedUrl.trimStart('/')}"
+                        }
+                        val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(resolvedUrl)).apply {
+                            addCategory(Intent.CATEGORY_BROWSABLE)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
                         try {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                            context.startActivity(intent)
+                            context.startActivity(viewIntent)
                         } catch (_: Exception) {
-                            viewModel.notifyMessage("No se pudo abrir el enlace de descarga")
+                            try {
+                                val chooser = Intent.createChooser(viewIntent, "Descargar actualización").apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(chooser)
+                            } catch (_: Exception) {
+                                viewModel.notifyMessage("No se pudo abrir el enlace de descarga")
+                            }
                         }
                     },
                     onDismiss = {
