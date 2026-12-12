@@ -15,10 +15,13 @@ import com.example.data.local.ShoppingListEntity
 import com.example.data.local.ShoppingListWithStats
 import com.example.data.preferences.UserPreferencesRepository
 import com.example.data.preferences.UserSettings
+import com.example.data.update.ApkUpdateDownloader
 import com.example.data.update.AppUpdateInfo
 import com.example.data.update.GitHubUpdateChecker
 import com.example.ui.theme.TextSizeOption
 import com.example.ui.theme.ThemeMode
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,10 +32,19 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.io.File
+
+sealed interface UpdateDownloadState {
+    data object Idle : UpdateDownloadState
+    data class Downloading(val bytesDownloaded: Long, val totalBytes: Long) : UpdateDownloadState
+    data class ReadyToInstall(val apkFile: File) : UpdateDownloadState
+    data class Error(val message: String) : UpdateDownloadState
+}
 
 class CanastaViewModel(
     private val repository: CanastaRepository,
     private val preferences: UserPreferencesRepository,
+    private val apkDownloader: ApkUpdateDownloader,
     private val updateChecker: GitHubUpdateChecker = GitHubUpdateChecker()
 ) : ViewModel() {
 
@@ -64,6 +76,14 @@ class CanastaViewModel(
 
     private val _showUpdateAvailableDialog = MutableStateFlow(false)
     val showUpdateAvailableDialog: StateFlow<Boolean> = _showUpdateAvailableDialog.asStateFlow()
+
+    private val _updateDownloadState = MutableStateFlow<UpdateDownloadState>(UpdateDownloadState.Idle)
+    val updateDownloadState: StateFlow<UpdateDownloadState> = _updateDownloadState.asStateFlow()
+
+    private val _installApkEvents = MutableSharedFlow<File>(extraBufferCapacity = 1)
+    val installApkEvents: SharedFlow<File> = _installApkEvents.asSharedFlow()
+
+    private var downloadJob: Job? = null
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
@@ -317,7 +337,48 @@ class CanastaViewModel(
     }
 
     fun dismissUpdateAvailableDialog() {
+        if (_updateDownloadState.value is UpdateDownloadState.Downloading) return
         _showUpdateAvailableDialog.value = false
+        if (_updateDownloadState.value is UpdateDownloadState.Error) {
+            _updateDownloadState.value = UpdateDownloadState.Idle
+        }
+    }
+
+    fun startUpdateDownload() {
+        val update = _availableUpdate.value ?: return
+        if (_updateDownloadState.value is UpdateDownloadState.Downloading) return
+
+        downloadJob?.cancel()
+        val expectedTotal = update.apkSizeBytes ?: -1L
+        _updateDownloadState.value = UpdateDownloadState.Downloading(0L, expectedTotal)
+
+        downloadJob = viewModelScope.launch {
+            val result = apkDownloader.downloadApk(update.downloadUrl) { downloaded, total ->
+                val resolvedTotal = if (total > 0L) total else expectedTotal
+                _updateDownloadState.value = UpdateDownloadState.Downloading(downloaded, resolvedTotal)
+            }
+            result.fold(
+                onSuccess = { apkFile ->
+                    _updateDownloadState.value = UpdateDownloadState.ReadyToInstall(apkFile)
+                    _installApkEvents.tryEmit(apkFile)
+                },
+                onFailure = { err ->
+                    if (err is CancellationException) {
+                        _updateDownloadState.value = UpdateDownloadState.Idle
+                    } else {
+                        _updateDownloadState.value = UpdateDownloadState.Error(
+                            err.localizedMessage ?: "No se pudo descargar el paquete."
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun cancelUpdateDownload() {
+        downloadJob?.cancel()
+        downloadJob = null
+        _updateDownloadState.value = UpdateDownloadState.Idle
     }
 
     private fun checkForUpdates(manual: Boolean) {
@@ -325,10 +386,16 @@ class CanastaViewModel(
             _isCheckingUpdates.value = true
             updateChecker.checkLatestRelease().fold(
                 onSuccess = { result ->
+                    val previousTag = _availableUpdate.value?.tagName
                     _availableUpdate.value = result.availableUpdate
                     if (result.availableUpdate != null) {
+                        val ready = _updateDownloadState.value as? UpdateDownloadState.ReadyToInstall
+                        if (ready != null && (previousTag != result.availableUpdate.tagName || !ready.apkFile.exists())) {
+                            _updateDownloadState.value = UpdateDownloadState.Idle
+                        }
                         _showUpdateAvailableDialog.value = true
                     } else if (manual) {
+                        _updateDownloadState.value = UpdateDownloadState.Idle
                         _messages.tryEmit(
                             "Tienes la última versión (instalada: v${BuildConfig.VERSION_NAME} · GitHub: v${result.remoteVersionName})"
                         )
@@ -349,12 +416,13 @@ class CanastaViewModel(
 
 class CanastaViewModelFactory(
     private val repository: CanastaRepository,
-    private val preferences: UserPreferencesRepository
+    private val preferences: UserPreferencesRepository,
+    private val apkDownloader: ApkUpdateDownloader
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(CanastaViewModel::class.java)) {
-            return CanastaViewModel(repository, preferences) as T
+            return CanastaViewModel(repository, preferences, apkDownloader) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
     }
