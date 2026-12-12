@@ -31,9 +31,13 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -88,7 +92,10 @@ fun HomeScreen(
     onSelectTextSize: (TextSizeOption) -> Unit,
     onOpenCategories: () -> Unit,
     onOpenTrash: () -> Unit,
-    onOpenBackup: () -> Unit
+    onOpenBackup: () -> Unit,
+    isCheckingUpdates: Boolean,
+    hasUpdateAvailable: Boolean,
+    onCheckUpdatesClick: () -> Unit
 ) {
     var showGearMenu by remember { mutableStateOf(false) }
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -128,6 +135,33 @@ fun HomeScreen(
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = onCheckUpdatesClick,
+                        enabled = !isCheckingUpdates,
+                        modifier = Modifier.testTag("check_updates_button")
+                    ) {
+                        if (isCheckingUpdates) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.2.dp
+                            )
+                        } else if (hasUpdateAvailable) {
+                            BadgedBox(badge = { Badge() }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SystemUpdate,
+                                    contentDescription = "Actualización disponible",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.SystemUpdate,
+                                contentDescription = "Buscar actualizaciones",
+                                tint = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+                    }
+
                     Box {
                         IconButton(
                             onClick = { showGearMenu = true },
@@ -149,7 +183,9 @@ fun HomeScreen(
                             onSelectTextSize = onSelectTextSize,
                             onOpenCategories = onOpenCategories,
                             onOpenTrash = onOpenTrash,
-                            onOpenBackup = onOpenBackup
+                            onOpenBackup = onOpenBackup,
+                            hasUpdateAvailable = hasUpdateAvailable,
+                            onCheckUpdates = onCheckUpdatesClick
                         )
                     }
                 }

@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.data.CanastaRepository
 import com.example.data.backup.BackupSummary
 import com.example.data.backup.CanastaBackupPayload
@@ -14,6 +15,8 @@ import com.example.data.local.ShoppingListEntity
 import com.example.data.local.ShoppingListWithStats
 import com.example.data.preferences.UserPreferencesRepository
 import com.example.data.preferences.UserSettings
+import com.example.data.update.AppUpdateInfo
+import com.example.data.update.GitHubUpdateChecker
 import com.example.ui.theme.TextSizeOption
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -29,7 +32,8 @@ import kotlinx.coroutines.launch
 
 class CanastaViewModel(
     private val repository: CanastaRepository,
-    private val preferences: UserPreferencesRepository
+    private val preferences: UserPreferencesRepository,
+    private val updateChecker: GitHubUpdateChecker = GitHubUpdateChecker()
 ) : ViewModel() {
 
     val settings: StateFlow<UserSettings> = repository.settingsFlow
@@ -52,6 +56,15 @@ class CanastaViewModel(
     val pendingExternalRestore: StateFlow<Pair<CanastaBackupPayload, BackupSummary>?> =
         _pendingExternalRestore.asStateFlow()
 
+    private val _isCheckingUpdates = MutableStateFlow(false)
+    val isCheckingUpdates: StateFlow<Boolean> = _isCheckingUpdates.asStateFlow()
+
+    private val _availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
+    val availableUpdate: StateFlow<AppUpdateInfo?> = _availableUpdate.asStateFlow()
+
+    private val _showUpdateAvailableDialog = MutableStateFlow(false)
+    val showUpdateAvailableDialog: StateFlow<Boolean> = _showUpdateAvailableDialog.asStateFlow()
+
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
@@ -59,6 +72,7 @@ class CanastaViewModel(
         viewModelScope.launch {
             repository.initializeApp()
             _autoBackupSummary.value = repository.inspectAutoBackup()
+            checkForUpdates(manual = false)
         }
     }
 
@@ -295,6 +309,41 @@ class CanastaViewModel(
 
     fun notifyMessage(message: String) {
         _messages.tryEmit(message)
+    }
+
+    fun onManualUpdateIconClick() {
+        if (_isCheckingUpdates.value) return
+        checkForUpdates(manual = true)
+    }
+
+    fun dismissUpdateAvailableDialog() {
+        _showUpdateAvailableDialog.value = false
+    }
+
+    private fun checkForUpdates(manual: Boolean) {
+        viewModelScope.launch {
+            _isCheckingUpdates.value = true
+            updateChecker.checkLatestRelease().fold(
+                onSuccess = { result ->
+                    _availableUpdate.value = result.availableUpdate
+                    if (result.availableUpdate != null) {
+                        _showUpdateAvailableDialog.value = true
+                    } else if (manual) {
+                        _messages.tryEmit(
+                            "Tienes la última versión (instalada: v${BuildConfig.VERSION_NAME} · GitHub: v${result.remoteVersionName})"
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    if (manual) {
+                        _messages.tryEmit(
+                            err.localizedMessage ?: "No se pudo verificar actualizaciones en GitHub"
+                        )
+                    }
+                }
+            )
+            _isCheckingUpdates.value = false
+        }
     }
 }
 

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.SettingsBrightness
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -37,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.ui.theme.TextSizeOption
 import com.example.ui.theme.ThemeMode
 
@@ -51,7 +53,9 @@ fun SettingsGearDropdownMenu(
     onSelectTextSize: (TextSizeOption) -> Unit,
     onOpenCategories: () -> Unit,
     onOpenTrash: () -> Unit,
-    onOpenBackup: () -> Unit
+    onOpenBackup: () -> Unit,
+    hasUpdateAvailable: Boolean,
+    onCheckUpdates: () -> Unit
 ) {
     DropdownMenu(
         expanded = expanded,
@@ -259,6 +263,23 @@ fun SettingsGearDropdownMenu(
             onClick = {
                 onDismiss()
                 onOpenBackup()
+            }
+        )
+
+        // 6. Buscar actualizaciones en GitHub
+        SettingsMenuActionRow(
+            icon = Icons.Rounded.SystemUpdate,
+            title = "Buscar actualizaciones",
+            subtitle = if (hasUpdateAvailable) {
+                "Hay una nueva versión disponible"
+            } else {
+                "Versión actual: v${BuildConfig.VERSION_NAME}"
+            },
+            badgeText = if (hasUpdateAvailable) "Nueva" else null,
+            testTag = "menu_github_updates",
+            onClick = {
+                onDismiss()
+                onCheckUpdates()
             }
         )
     }

@@ -1,5 +1,7 @@
 package com.example
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -16,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -30,6 +33,7 @@ import com.example.data.local.CanastaDatabase
 import com.example.data.preferences.UserPreferencesRepository
 import com.example.ui.CanastaViewModel
 import com.example.ui.CanastaViewModelFactory
+import com.example.ui.components.UpdateAvailableDialog
 import com.example.ui.screens.BackupScreen
 import com.example.ui.screens.CategoriesScreen
 import com.example.ui.screens.HomeScreen
@@ -73,7 +77,11 @@ fun CanastaApp(factory: CanastaViewModelFactory) {
     val deletedItems by viewModel.deletedItems.collectAsStateWithLifecycle()
     val autoBackupSummary by viewModel.autoBackupSummary.collectAsStateWithLifecycle()
     val pendingExternalRestore by viewModel.pendingExternalRestore.collectAsStateWithLifecycle()
+    val isCheckingUpdates by viewModel.isCheckingUpdates.collectAsStateWithLifecycle()
+    val availableUpdate by viewModel.availableUpdate.collectAsStateWithLifecycle()
+    val showUpdateAvailableDialog by viewModel.showUpdateAvailableDialog.collectAsStateWithLifecycle()
 
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val navController = rememberNavController()
 
@@ -125,6 +133,11 @@ fun CanastaApp(factory: CanastaViewModelFactory) {
                         },
                         onOpenBackup = {
                             navController.navigate(Routes.BACKUP)
+                        },
+                        isCheckingUpdates = isCheckingUpdates,
+                        hasUpdateAvailable = availableUpdate != null,
+                        onCheckUpdatesClick = {
+                            viewModel.onManualUpdateIconClick()
                         }
                     )
                 }
@@ -226,6 +239,26 @@ fun CanastaApp(factory: CanastaViewModelFactory) {
                     .navigationBarsPadding()
                     .padding(bottom = 84.dp, start = 16.dp, end = 16.dp)
             )
+        }
+
+        if (showUpdateAvailableDialog) {
+            availableUpdate?.let { update ->
+                UpdateAvailableDialog(
+                    update = update,
+                    onDownload = { url ->
+                        viewModel.dismissUpdateAvailableDialog()
+                        try {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                            context.startActivity(intent)
+                        } catch (_: Exception) {
+                            viewModel.notifyMessage("No se pudo abrir el enlace de descarga")
+                        }
+                    },
+                    onDismiss = {
+                        viewModel.dismissUpdateAvailableDialog()
+                    }
+                )
+            }
         }
     }
 }
