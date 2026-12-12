@@ -1,6 +1,6 @@
 {
-  "versionCode": 5,
-  "versionName": "1.0.6",
+  "versionCode": 6,
+  "versionName": "1.0.7",
   "apkUrl": "https://github.com/stevejim553-ui/canasta/raw/main/scr/Canasta-debug.apk",
-  "notes": "Descarga e instalación directa dentro de la app con barra de progreso y actualización a la versión 1.0.6."
+  "notes": "Nuevo ícono de carrito de supermercado y actualización a la versión 1.0.7."
 }
